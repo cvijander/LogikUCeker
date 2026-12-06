@@ -1,0 +1,7 @@
+bin/
+obj/
+.vs/
+logik-u-ceker.json
+logik-u-ceker.log
+stanje.json
+*.pdf

@@ -1,0 +1,70 @@
+using System.Text;
+using System.Text.Json;
+
+namespace LogikUCeker;
+
+// Slanje PDF-a na Čeker server (isto što radi dugme "Pošalji na server" na PDA).
+internal static class Ceker
+{
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
+
+    // Real. status VP rezervacija (Neverifikovan / Verifikovan) → Čeker prikaže šta je već spakovano u Logiku
+    public static async Task Statusi(Podesavanja p, Dictionary<string, string> st, bool neverPun)
+    {
+        try
+        {
+            var polja = new Dictionary<string, string> { ["s"] = System.Text.Json.JsonSerializer.Serialize(st), ["pun"] = neverPun ? "1" : "0" };
+            using var zahtev = new HttpRequestMessage(HttpMethod.Post, p.Url + "?a=status") { Content = new FormUrlEncodedContent(polja) };
+            zahtev.Headers.Add("X-Kljuc", p.Kljuc);
+            using var odg = await Http.SendAsync(zahtev);
+        }
+        catch { }
+    }
+
+    // "Srce": javi Čekeru da program radi (prikazuje se na PDA). Greške se ignorišu.
+    public static async Task Srce(Podesavanja p, DateTime? sledeci, string poruka)
+    {
+        try
+        {
+            var polja = new Dictionary<string, string> { ["ko"] = p.Ime, ["poruka"] = poruka,
+                ["sledeci"] = sledeci.HasValue ? new DateTimeOffset(sledeci.Value).ToUnixTimeSeconds().ToString() : "0" };
+            using var zahtev = new HttpRequestMessage(HttpMethod.Post, p.Url + "?a=srce") { Content = new FormUrlEncodedContent(polja) };
+            zahtev.Headers.Add("X-Kljuc", p.Kljuc);
+            using var odg = await Http.SendAsync(zahtev);
+        }
+        catch { }
+    }
+
+    public static async Task<(bool ok, string poruka)> Posalji(Podesavanja p, string putanja)
+    {
+        var bajtovi = await File.ReadAllBytesAsync(putanja);
+        using var forma = new MultipartFormDataContent();
+        var sadrzaj = new ByteArrayContent(bajtovi);
+        sadrzaj.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/pdf");
+        forma.Add(sadrzaj, "f[]", Path.GetFileName(putanja));
+        forma.Add(new StringContent(p.Ime), "ko");
+
+        using var zahtev = new HttpRequestMessage(HttpMethod.Post, p.Url + "?a=upload") { Content = forma };
+        zahtev.Headers.Add("X-Kljuc", p.Kljuc);
+
+        try
+        {
+            using var odg = await Http.SendAsync(zahtev);
+            var telo = await odg.Content.ReadAsStringAsync();
+            if ((int)odg.StatusCode == 403) return (false, "pogrešan ključ");
+            if (!odg.IsSuccessStatusCode) return (false, $"server je vratio {(int)odg.StatusCode}");
+
+            using var doc = JsonDocument.Parse(telo);
+            var r = doc.RootElement;
+            int Broj(string polje) => r.TryGetProperty(polje, out var x) && x.ValueKind == JsonValueKind.Array ? x.GetArrayLength() : 0;
+            if (Broj("zakljucano") > 0) return (true, "u radu na PDA – izmena čeka da je prihvatiš");
+            if (Broj("izmenjeno") > 0) return (true, "poslata nova verzija");
+            if (Broj("ok") > 0) return (true, "poslato");
+            return (false, "server ga je odbio");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return (false, "nema veze sa serverom");
+        }
+    }
+}
