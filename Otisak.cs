@@ -64,8 +64,16 @@ internal static class Stanje
     {
         _putanja = putanja;
         Directory.CreateDirectory(Path.GetDirectoryName(putanja)!);
-        try { if (File.Exists(putanja)) _mapa = JsonSerializer.Deserialize<Dictionary<string, Zapis>>(File.ReadAllText(putanja)) ?? new(); }
-        catch { _mapa = new(); }
+        if (File.Exists(putanja))
+        {
+            for (int k = 0; k < 10; k++)
+            {
+                try { _mapa = JsonSerializer.Deserialize<Dictionary<string, Zapis>>(File.ReadAllText(putanja)) ?? new(); break; }
+                catch (IOException) { Thread.Sleep(500); }                  // fajl trenutno drži drugi program – sačekaj
+                catch (JsonException)                                        // pokvaren fajl: sačuvaj kopiju, kreni iz početka
+                { try { File.Copy(putanja, putanja + $".pokvaren-{DateTime.Now:yyyyMMdd-HHmmss}", true); } catch { } _mapa = new(); break; }
+            }
+        }
         // stare zapise (starije od 30 dana) brišemo da fajl ne raste
         foreach (var k in _mapa.Where(x => x.Value.Vreme < DateTime.Now.AddDays(-30)).Select(x => x.Key).ToList()) _mapa.Remove(k);
     }
@@ -75,6 +83,28 @@ internal static class Stanje
     public static void Upamti(string broj, string otisak, string tekst)
     {
         _mapa[broj] = new Zapis { Otisak = otisak, Vreme = DateTime.Now, Tekst = tekst };
-        File.WriteAllText(_putanja, JsonSerializer.Serialize(_mapa, Opt));
+        Sacuvaj();
     }
+
+    public static bool Neusnimljeno { get; private set; }
+
+    // Upis preko privremenog fajla + više pokušaja. Ako stanje.json drži drugi program (editor, antivirus),
+    // NE rušimo prolaz: stanje ostaje u memoriji i upisuje se pri sledećoj prilici.
+    public static void Sacuvaj()
+    {
+        var json = JsonSerializer.Serialize(_mapa, Opt);
+        var tmp = _putanja + ".tmp";
+        for (int k = 0; k < 10; k++)
+        {
+            try
+            {
+                File.WriteAllText(tmp, json);
+                File.Move(tmp, _putanja, true);
+                Neusnimljeno = false; return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(500); }
+        }
+        Neusnimljeno = true;
+    }
+}
 }

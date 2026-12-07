@@ -84,7 +84,7 @@ internal static class Program
         Kontrola.AutoPauza = P.AutoPauza;
         Kontrola.NastaviPosleSekundi = Math.Max(3, P.NastaviPosleSekundi);
         Kontrola.Pokreni();
-        Pisi("LogikUCeker verzija 07.12. 10:20 (bez lazne izmene zbog datuma, vise redova)", ConsoleColor.White);
+        Pisi("LogikUCeker verzija 07.12. 10:35 (stanje.json siguran upis)", ConsoleColor.White);
         Pisi("PAUSE = pauza/nastavak | SCROLL LOCK = prekid", ConsoleColor.Cyan);
         if (P.AutoPauza) Pisi("Ako dirneš miš/tastaturu dok radi, sam staje i nastavlja kad opet miruje " + Kontrola.NastaviPosleSekundi + " s.", ConsoleColor.Cyan);
         Pisi(P.AutoFilter ? $"Filter u Dokumentima podešavam sam: poslednjih {P.DanaUnazad} dana, Status = {P.Status}, Real. status: {string.Join(", ", P.NasiStatusi)}{(P.SaljiVeleprodaju ? ", " + string.Join(", ", P.VeleprodajaStatusi) + " (VP)" : "")}."
@@ -109,6 +109,7 @@ internal static class Program
                 var sledeci = P.IntervalMinuta > 0 ? SledeciRadni(DateTime.Now.AddMinutes(P.IntervalMinuta)) : (DateTime?)null;
                 await Ceker.Srce(P, sledeci, Greska != null ? "⚠ " + Greska : (Uspeh ?? ""));
                 if (VpStatus.Count > 0) await Ceker.Statusi(P, VpStatus, NeverPun);
+                if (Stanje.Neusnimljeno) { Stanje.Sacuvaj(); if (Stanje.Neusnimljeno) Pisi("[PAŽNJA] stanje.json ne mogu da upišem (da li je otvoren u nekom programu?) – čuvam u memoriji, probam opet.", ConsoleColor.Yellow); }
                 if (P.IntervalMinuta <= 0) break;
                 Pisi($"Sledeći prolaz za {P.IntervalMinuta} min (pa kad računar miruje {P.MirovanjeSekundi} s)…", ConsoleColor.DarkGray);
                 Console.Title = $"Logik → Čeker · sledeći u {DateTime.Now.AddMinutes(P.IntervalMinuta):HH:mm}";
