@@ -84,7 +84,7 @@ internal static class Program
         Kontrola.AutoPauza = P.AutoPauza;
         Kontrola.NastaviPosleSekundi = Math.Max(3, P.NastaviPosleSekundi);
         Kontrola.Pokreni();
-        Pisi("LogikUCeker verzija 06.12. 17:30 (VP status → Čeker)", ConsoleColor.White);
+        Pisi("LogikUCeker verzija 07.12. 10:00 (vise od jednog ekrana redova)", ConsoleColor.White);
         Pisi("PAUSE = pauza/nastavak | SCROLL LOCK = prekid", ConsoleColor.Cyan);
         if (P.AutoPauza) Pisi("Ako dirneš miš/tastaturu dok radi, sam staje i nastavlja kad opet miruje " + Kontrola.NastaviPosleSekundi + " s.", ConsoleColor.Cyan);
         Pisi(P.AutoFilter ? $"Filter u Dokumentima podešavam sam: poslednjih {P.DanaUnazad} dana, Status = {P.Status}, Real. status: {string.Join(", ", P.NasiStatusi)}{(P.SaljiVeleprodaju ? ", " + string.Join(", ", P.VeleprodajaStatusi) + " (VP)" : "")}."
@@ -416,14 +416,25 @@ internal static class Program
 
         // 2. Red po red: dvoklik → rezervacija
         PunSpisak = false;
-        for (int i = 0; i < P.MaksRedova; i++)
+        // Koliko redova staje na ekran; posle toga tabela se "pomera": klik na poslednji vidljivi red → strelica dole → dvoklik na isto mesto
+        int vidljivih = Math.Max(1, (grid.R.Bottom - 10 - (grid.R.Top + P.PrviRedY)) / P.VisinaReda + 1);
+        int maks = Math.Max(P.MaksRedova, 400);
+        for (int i = 0; i < maks; i++)
         {
             Kontrola.Checkpoint();
-            var tacka = new Point(grid.R.Left + 50, grid.R.Top + P.PrviRedY + i * P.VisinaReda);
-            if (tacka.Y > grid.R.Bottom - 10) { Pisi("[PAŽNJA] Kraj vidljivog dela tabele – ima još redova koje ne vidim (uvećaj prozor Logika).", ConsoleColor.Yellow); break; }
+            var tacka = new Point(grid.R.Left + 50, grid.R.Top + P.PrviRedY + Math.Min(i, vidljivih - 1) * P.VisinaReda);
 
             Win.SetForegroundWindow(logik);
             Kontrola.Sleep(150);
+            if (i >= vidljivih)
+            {
+                if (i == vidljivih) Pisi($"(tabela ima više od {vidljivih} redova – idem dalje strelicom dole)", ConsoleColor.DarkGray);
+                Mouse.MoveTo(tacka); Mouse.Click(tacka);            // izaberi poslednji vidljivi red (prethodna rezervacija)
+                Kontrola.Sleep(200);
+                if (!Win.JeNapred(logik)) { Kontrola.Checkpoint(); Win.SetForegroundWindow(logik); Kontrola.Sleep(300); }
+                Keyboard.Type(VirtualKeyShort.DOWN);                // sledeći red; tabela se pomeri, izabrani ostaje dole
+                Kontrola.Sleep(300);
+            }
             Mouse.MoveTo(tacka);
             Mouse.DoubleClick(tacka);
 
