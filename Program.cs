@@ -84,7 +84,7 @@ internal static class Program
         Kontrola.AutoPauza = P.AutoPauza;
         Kontrola.NastaviPosleSekundi = Math.Max(3, P.NastaviPosleSekundi);
         Kontrola.Pokreni();
-        Pisi("LogikUCeker verzija 07.12. 10:35 (stanje.json siguran upis)", ConsoleColor.White);
+        Pisi("LogikUCeker verzija 07.12. 11:50 (VP: komentar nije izmena)", ConsoleColor.White);
         Pisi("PAUSE = pauza/nastavak | SCROLL LOCK = prekid", ConsoleColor.Cyan);
         if (P.AutoPauza) Pisi("Ako dirneš miš/tastaturu dok radi, sam staje i nastavlja kad opet miruje " + Kontrola.NastaviPosleSekundi + " s.", ConsoleColor.Cyan);
         Pisi(P.AutoFilter ? $"Filter u Dokumentima podešavam sam: poslednjih {P.DanaUnazad} dana, Status = {P.Status}, Real. status: {string.Join(", ", P.NasiStatusi)}{(P.SaljiVeleprodaju ? ", " + string.Join(", ", P.VeleprodajaStatusi) + " (VP)" : "")}."
@@ -508,10 +508,11 @@ internal static class Program
             {
                 // Da li se sadržaj promenio od poslednjeg slanja? (poredimo tekst PDF-a, ne bajtove – PDF ima i vreme izvoza)
                 var tekst = Otisak.Tekst(pdf);
-                var otisak = Otisak.Hash(tekst);
+                var vp = ime.StartsWith("VP-");
+                var otisak = Otisak.Hash(tekst, vp);
                 var ranije = Stanje.Daj(broj);
                 // Hash(ranije.Tekst): stari zapis preračunat po novim pravilima (npr. bez datuma štampe) – da promena pravila ne napravi lažne izmene
-                if (ranije != null && (ranije.Otisak == otisak || (!string.IsNullOrEmpty(ranije.Tekst) && Otisak.Hash(ranije.Tekst) == otisak)))
+                if (ranije != null && (ranije.Otisak == otisak || (!string.IsNullOrEmpty(ranije.Tekst) && Otisak.Hash(ranije.Tekst, vp) == otisak)))
                 {
                     if (ranije.Otisak != otisak) Stanje.Upamti(broj, otisak, tekst);
                     Probaj(() => File.Delete(pdf), "brisanje PDF-a");

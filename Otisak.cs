@@ -15,9 +15,11 @@ internal static class Otisak
     // Poredimo bez razmaka: PdfPig zna da isto vreme ("12:48" / "13:18") podeli na reči različito,
     // pa ga regex sa \b ne uhvati. Ovako je svejedno kako su reči podeljene. (Jedina razlika između dva izvoza
     // iste rezervacije je vreme štampe u podnožju + CreationDate u metapodacima.)
-    public static string Hash(string tekst)
+    // bezKomentara: za veleprodaju komentar nije izmena (tu se pri verifikaciji upisuje broj kutija)
+    public static string Hash(string tekst, bool bezKomentara = false)
     {
         var kompakt = Regex.Replace(tekst, @"\s+", "");
+        if (bezKomentara) kompakt = Regex.Replace(kompakt, @"(Trebovanje/Porud[žz]benica:).*?(Slovima:)", "$1$2");
         kompakt = Regex.Replace(kompakt, @"\d{1,2}:\d{2}(:\d{2})?", "");
         // podnožje "Strana 1 od 1 7.12.2026." – datum štampe se menja svaki dan, a nije izmena rezervacije
         kompakt = Regex.Replace(kompakt, @"Strana\d+od\d+\d{1,2}\.\d{1,2}\.\d{4}\.?", "Strana");
