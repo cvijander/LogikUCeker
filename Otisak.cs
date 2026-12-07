@@ -19,6 +19,8 @@ internal static class Otisak
     {
         var kompakt = Regex.Replace(tekst, @"\s+", "");
         kompakt = Regex.Replace(kompakt, @"\d{1,2}:\d{2}(:\d{2})?", "");
+        // podnožje "Strana 1 od 1 7.12.2026." – datum štampe se menja svaki dan, a nije izmena rezervacije
+        kompakt = Regex.Replace(kompakt, @"Strana\d+od\d+\d{1,2}\.\d{1,2}\.\d{4}\.?", "Strana");
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(kompakt)));
     }
 

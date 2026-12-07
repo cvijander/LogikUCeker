@@ -84,7 +84,7 @@ internal static class Program
         Kontrola.AutoPauza = P.AutoPauza;
         Kontrola.NastaviPosleSekundi = Math.Max(3, P.NastaviPosleSekundi);
         Kontrola.Pokreni();
-        Pisi("LogikUCeker verzija 07.12. 10:00 (vise od jednog ekrana redova)", ConsoleColor.White);
+        Pisi("LogikUCeker verzija 07.12. 10:20 (bez lazne izmene zbog datuma, vise redova)", ConsoleColor.White);
         Pisi("PAUSE = pauza/nastavak | SCROLL LOCK = prekid", ConsoleColor.Cyan);
         if (P.AutoPauza) Pisi("Ako dirneš miš/tastaturu dok radi, sam staje i nastavlja kad opet miruje " + Kontrola.NastaviPosleSekundi + " s.", ConsoleColor.Cyan);
         Pisi(P.AutoFilter ? $"Filter u Dokumentima podešavam sam: poslednjih {P.DanaUnazad} dana, Status = {P.Status}, Real. status: {string.Join(", ", P.NasiStatusi)}{(P.SaljiVeleprodaju ? ", " + string.Join(", ", P.VeleprodajaStatusi) + " (VP)" : "")}."
@@ -201,7 +201,7 @@ internal static class Program
                 foreach (var st in redom)
                 {
                     Kontrola.Checkpoint();
-                    if (!Upisi(logik, filter, P.RedRealStatus, st, "Real. status"))
+                    if (!UpisiOpet(logik, filter, P.RedRealStatus, st, "Real. status"))
                     { Pisi($"[ERROR] Ne mogu da upišem Real. status = {st} – preskačem ga (da ne bih prolazio kroz sve rezervacije).", ConsoleColor.Red); continue; }
                     Pisi($"--- Real. status: {st} ---", ConsoleColor.Cyan);
                     await Spisak(pid, logik, nav, viewer, st, poslatoDanas, radni, c);
@@ -212,8 +212,8 @@ internal static class Program
                     Kontrola.Checkpoint();
                     var dan = DateTime.Today;
                     var odV = dan.DayOfWeek == DayOfWeek.Monday ? dan.AddDays(-3) : dan.DayOfWeek == DayOfWeek.Sunday ? dan.AddDays(-2) : dan;
-                    if (Upisi(logik, filter, P.RedOdDatuma, odV.ToString("yyyy-MM-dd"), "Od datuma")
-                        && Upisi(logik, filter, P.RedRealStatus, P.VpVerifikovanStatus, "Real. status"))
+                    if (UpisiOpet(logik, filter, P.RedOdDatuma, odV.ToString("yyyy-MM-dd"), "Od datuma")
+                        && UpisiOpet(logik, filter, P.RedRealStatus, P.VpVerifikovanStatus, "Real. status"))
                     {
                         Pisi($"--- Real. status: {P.VpVerifikovanStatus} (VP, od {odV:dd.MM.}) ---", ConsoleColor.Cyan);
                         await Spisak(pid, logik, nav, viewer, P.VpVerifikovanStatus, poslatoDanas, radni, c);
@@ -355,6 +355,32 @@ internal static class Program
         }
     }
 
+    // Ako upis ne uspe (npr. ostao otvoren neki prozor/editor): Esc, zatvori poruke, sačekaj i probaj još jednom
+    private static bool UpisiOpet(IntPtr logik, Win.Polje filter, int red, string tekst, string naziv)
+    {
+        if (Upisi(logik, filter, red, tekst, naziv)) return true;
+        Pisi($"  … probam ponovo '{naziv}' (Esc i ispočetka)", ConsoleColor.Yellow);
+        Win.UPrviPlan(logik); Kontrola.Sleep(300);
+        if (Win.JeNapred(logik)) { Keyboard.Type(VirtualKeyShort.ESCAPE); Kontrola.Sleep(400); }
+        ZatvoriUpozorenja(logik); Kontrola.Sleep(800);
+        Mera.Remove(filter.H);                                   // izmeri red ponovo
+        return Upisi(logik, filter, red, tekst, naziv);
+    }
+
+    // Fajl ponekad još drži Logik/antivirus ("user-mapped section open") – pokušaj više puta, ne ruši prolaz
+    private static bool Probaj(Action a, string sta)
+    {
+        for (int k = 0; k < 12; k++)
+        {
+            try { a(); return true; }
+            catch (IOException) when (k < 11) { Thread.Sleep(500); }
+            catch (IOException ex) { Pisi($"  [PAŽNJA] {sta}: {ex.Message}", ConsoleColor.Yellow); return false; }
+            catch (UnauthorizedAccessException) when (k < 11) { Thread.Sleep(500); }
+            catch (UnauthorizedAccessException ex) { Pisi($"  [PAŽNJA] {sta}: {ex.Message}", ConsoleColor.Yellow); return false; }
+        }
+        return false;
+    }
+
     private static bool Upisi(IntPtr logik, Win.Polje filter, int red, string tekst, string naziv, string? mora = null)
     {
         ZatvoriUpozorenja(logik);
@@ -483,9 +509,11 @@ internal static class Program
                 var tekst = Otisak.Tekst(pdf);
                 var otisak = Otisak.Hash(tekst);
                 var ranije = Stanje.Daj(broj);
-                if (ranije != null && ranije.Otisak == otisak)
+                // Hash(ranije.Tekst): stari zapis preračunat po novim pravilima (npr. bez datuma štampe) – da promena pravila ne napravi lažne izmene
+                if (ranije != null && (ranije.Otisak == otisak || (!string.IsNullOrEmpty(ranije.Tekst) && Otisak.Hash(ranije.Tekst) == otisak)))
                 {
-                    File.Delete(pdf);
+                    if (ranije.Otisak != otisak) Stanje.Upamti(broj, otisak, tekst);
+                    Probaj(() => File.Delete(pdf), "brisanje PDF-a");
                     c.BezIzmena++;
                     Pisi($"= {broj}: bez izmena od {ranije.Vreme:dd.MM. HH:mm}", ConsoleColor.DarkGray);
                 }
@@ -496,7 +524,7 @@ internal static class Program
                     {
                         var cilj = Path.Combine(poslatoDanas, ime);
                         if (File.Exists(cilj)) cilj = Path.Combine(poslatoDanas, $"{Path.GetFileNameWithoutExtension(ime)}_{DateTime.Now:HHmmss}.pdf");
-                        File.Move(pdf, cilj);
+                        Probaj(() => File.Move(pdf, cilj), "premeštanje PDF-a u Poslato");
                         Stanje.Upamti(broj, otisak, tekst);
                         if (ranije == null) { c.Poslato++; Pisi($"✓ {broj} → Čeker ({poruka})", ConsoleColor.Green); }
                         else
@@ -544,7 +572,7 @@ internal static class Program
 
     private static bool IzveziPdf(uint pid, IntPtr rez, string pdf)
     {
-        if (File.Exists(pdf)) File.Delete(pdf);
+        if (File.Exists(pdf) && !Probaj(() => File.Delete(pdf), "brisanje starog PDF-a")) return false;
 
         if (!Win.Klikni(rez, "Štampaj")) { Pisi("  ne mogu da kliknem 'Štampaj'", ConsoleColor.Red); return false; }
         var stampanje = Win.Cekaj(pid, "TDocumentReportForm", null, 5000);
