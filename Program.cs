@@ -84,7 +84,7 @@ internal static class Program
         Kontrola.AutoPauza = P.AutoPauza;
         Kontrola.NastaviPosleSekundi = Math.Max(3, P.NastaviPosleSekundi);
         Kontrola.Pokreni();
-        Pisi("LogikUCeker verzija 07.12. 11:50 (VP: komentar nije izmena)", ConsoleColor.White);
+        Pisi("LogikUCeker verzija 08.12. 16:00 (filter posle spiska: zatvori zaostalu rez., ponovo nađi filter)", ConsoleColor.White);
         Pisi("PAUSE = pauza/nastavak | SCROLL LOCK = prekid", ConsoleColor.Cyan);
         if (P.AutoPauza) Pisi("Ako dirneš miš/tastaturu dok radi, sam staje i nastavlja kad opet miruje " + Kontrola.NastaviPosleSekundi + " s.", ConsoleColor.Cyan);
         Pisi(P.AutoFilter ? $"Filter u Dokumentima podešavam sam: poslednjih {P.DanaUnazad} dana, Status = {P.Status}, Real. status: {string.Join(", ", P.NasiStatusi)}{(P.SaljiVeleprodaju ? ", " + string.Join(", ", P.VeleprodajaStatusi) + " (VP)" : "")}."
@@ -199,9 +199,12 @@ internal static class Program
             else if (P.SaljiVeleprodaju) Pisi($"(veleprodaja ovaj put preskočena – proverava se svaki {P.VeleprodajaSvakiProlaz}. prolaz)", ConsoleColor.DarkGray);
             try
             {
+                bool prvi = true;
                 foreach (var st in redom)
                 {
                     Kontrola.Checkpoint();
+                    if (!prvi) filter = SpremiFilter(pid, logik, nav) ?? filter;
+                    prvi = false;
                     if (!UpisiOpet(logik, filter, P.RedRealStatus, st, "Real. status"))
                     { Pisi($"[ERROR] Ne mogu da upišem Real. status = {st} – preskačem ga (da ne bih prolazio kroz sve rezervacije).", ConsoleColor.Red); continue; }
                     Pisi($"--- Real. status: {st} ---", ConsoleColor.Cyan);
@@ -211,6 +214,7 @@ internal static class Program
                 if (vpSad && P.VpVerifikovanDanas && P.AutoDatum && !string.IsNullOrWhiteSpace(P.VpVerifikovanStatus))
                 {
                     Kontrola.Checkpoint();
+                    filter = SpremiFilter(pid, logik, nav) ?? filter;
                     var dan = DateTime.Today;
                     var odV = dan.DayOfWeek == DayOfWeek.Monday ? dan.AddDays(-3) : dan.DayOfWeek == DayOfWeek.Sunday ? dan.AddDays(-2) : dan;
                     if (UpisiOpet(logik, filter, P.RedOdDatuma, odV.ToString("yyyy-MM-dd"), "Od datuma")
@@ -224,7 +228,7 @@ internal static class Program
             }
             finally
             {
-                try { Upisi(logik, filter, P.RedRealStatus, "", "Real. status"); } catch { }   // vrati filter kako je bio (prazan Real. status)
+                try { filter = SpremiFilter(pid, logik, nav) ?? filter; Upisi(logik, filter, P.RedRealStatus, "", "Real. status"); } catch { }   // vrati filter kako je bio (prazan Real. status)
             }
         }
 
@@ -354,6 +358,25 @@ internal static class Program
             if (!Win.Klikni(d, "U redu") && !Win.Klikni(d, "OK")) Win.Zatvori(d);
             Kontrola.Sleep(400);
         }
+    }
+
+    // Posle spiska: ako je zakasnela rezervacija ostala otvorena ili je fokus u tabeli – očisti, pa ponovo nađi filter i izmeri ga
+    private static Win.Polje? SpremiFilter(uint pid, IntPtr logik, Win.Polje nav)
+    {
+        for (int k = 0; k < 3; k++)
+        {
+            var kasni = Win.Cekaj(pid, "TReservationDetailForm", null, 1200);
+            if (kasni == IntPtr.Zero) break;
+            Pisi("  (ostala otvorena rezervacija posle spiska – zatvaram)", ConsoleColor.DarkGray);
+            ZatvoriRez(kasni); Kontrola.Sleep(600);
+        }
+        Win.UPrviPlan(logik); Kontrola.Sleep(300);
+        if (Win.JeNapred(logik)) { Keyboard.Type(VirtualKeyShort.ESCAPE); Kontrola.Sleep(300); }
+        ZatvoriUpozorenja(logik); Kontrola.Sleep(500);
+        var f = Win.Deca(nav.H).FirstOrDefault(p => p.Klasa == "TValueListEditor" && p.Vidljivo);
+        if (f != null) Mera.Remove(f.H);
+        else Pisi("  [PAŽNJA] posle spiska ne vidim filter (TValueListEditor).", ConsoleColor.Yellow);
+        return f;
     }
 
     // Ako upis ne uspe (npr. ostao otvoren neki prozor/editor): Esc, zatvori poruke, sačekaj i probaj još jednom
