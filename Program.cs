@@ -84,7 +84,7 @@ internal static class Program
         Kontrola.AutoPauza = P.AutoPauza;
         Kontrola.NastaviPosleSekundi = Math.Max(3, P.NastaviPosleSekundi);
         Kontrola.Pokreni();
-        Pisi("LogikUCeker verzija 11.12. 20:30 (▶ Pokreni sada; radi prolaz; podrazumevano na 10 min)", ConsoleColor.White);
+        Pisi("LogikUCeker verzija 11.12. 20:45 (▶ Pokreni sada; ako filter zapne – restart Logika; podrazumevano 10 min)", ConsoleColor.White);
         Pisi("PAUSE = pauza/nastavak | SCROLL LOCK = prekid", ConsoleColor.Cyan);
         if (P.AutoPauza) Pisi("Ako dirneš miš/tastaturu dok radi, sam staje i nastavlja kad opet miruje " + Kontrola.NastaviPosleSekundi + " s.", ConsoleColor.Cyan);
         Pisi(P.AutoFilter ? $"Filter u Dokumentima podešavam sam: poslednjih {P.DanaUnazad} dana, Status = {P.Status}, Real. status: {string.Join(", ", P.NasiStatusi)}{(P.SaljiVeleprodaju ? ", " + string.Join(", ", P.VeleprodajaStatusi) + " (VP)" : "")}."
@@ -142,7 +142,7 @@ internal static class Program
         Console.ReadKey();
     }
 
-    private static async Task Prolaz()
+    private static async Task Prolaz(bool restartovan = false)
     {
         var logik = Win.NadjiLogik();
         if (logik == IntPtr.Zero && P.PokreniLogik)
@@ -209,7 +209,17 @@ internal static class Program
                 Kontrola.Sleep(1000);
                 filter = SpremiFilter(pid, logik, nav) ?? filter;
                 if (!Upisi(logik, filter, P.RedTip, P.Tip, "Tip", "TInplaceEditList"))
-                { Pisi("[ERROR] Ne mogu da postavim Tip = " + P.Tip + " – prekidam prolaz.", ConsoleColor.Red); return; }
+                {
+                    // Logik je ostao u čudnom stanju (dešava se kad je upaljen od ranije). Sveže pokrenut radi → ugasi ga i pokreni ponovo (jednom).
+                    if (!restartovan && P.PokreniLogik && !string.IsNullOrWhiteSpace(P.KorisnickoIme) && !string.IsNullOrWhiteSpace(P.LozinkaZasticena))
+                    {
+                        Pisi("  … filter ne reaguje – gasim Logik i pokrećem ga ponovo (jednom).", ConsoleColor.Yellow);
+                        UgasiLogik((int)pid);
+                        await Prolaz(true);
+                        return;
+                    }
+                    Pisi("[ERROR] Ne mogu da postavim Tip = " + P.Tip + " – prekidam prolaz.", ConsoleColor.Red); return;
+                }
             }
             if (P.AutoDatum)
             {
@@ -739,6 +749,20 @@ internal static class Program
 
     // Pokretanje + prijava – isti postupak kao u ProveriSlobodneKolicine (koji već radi mesecima):
     // firma.exe → glavni prozor → Ctrl+F5 → prozor "Prijava" → Edit[0] = lozinka, Edit[1] = korisnik, Button[1] = potvrda.
+    // Zatvori Logik: prvo lepo (kao X), pa ako posle 8 s još radi – ugasi proces. Program samo čita i snima PDF-ove, ništa ne menja u Logiku.
+    private static void UgasiLogik(int pid)
+    {
+        try
+        {
+            using var pr = System.Diagnostics.Process.GetProcessById(pid);
+            pr.CloseMainWindow();
+            if (!pr.WaitForExit(8000)) { pr.Kill(); pr.WaitForExit(5000); }
+            Pisi($"  Logik ugašen (PID {pid}).", ConsoleColor.Gray);
+        }
+        catch (Exception ex) { Pisi("  [PAŽNJA] gašenje Logika: " + ex.Message, ConsoleColor.Yellow); }
+        Kontrola.Sleep(3000);
+    }
+
     private static void PokreniIPrijavi()
     {
         if (!File.Exists(P.LogikPutanja)) throw new Exception("nema " + P.LogikPutanja + " (LogikPutanja u json-u)");
