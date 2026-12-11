@@ -45,13 +45,26 @@ internal static class Ceker
             zahtev.Headers.Add("X-Kljuc", p.Kljuc);
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             using var odg = Http.Send(zahtev, cts.Token);
-            if (!odg.IsSuccessStatusCode) return 0;
             using var citac = new StreamReader(odg.Content.ReadAsStream());
-            using var doc = JsonDocument.Parse(citac.ReadToEnd());
+            var telo = citac.ReadToEnd();
+            if (!odg.IsSuccessStatusCode) { Javi("HTTP " + (int)odg.StatusCode + " " + Skrati(telo)); return 0; }
+            using var doc = JsonDocument.Parse(telo);
+            if (zadnjaGreska != "") { zadnjaGreska = ""; Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] [▶ ČEKER] veza sa serverom ponovo radi."); }
             return doc.RootElement.TryGetProperty("uzmi", out var u) && u.ValueKind == JsonValueKind.Number ? u.GetInt64() : 0;
         }
-        catch { return 0; }
+        catch (Exception ex) { Javi(ex.GetType().Name + ": " + ex.Message); return 0; }
     }
+    // greška pri pitanju za zadatak: ispiši je (najviše jednom u 5 min ista), da se vidi zašto „💻 nije na vezi“
+    private static string zadnjaGreska = ""; private static DateTime zadnjeJavljenaGreska = DateTime.MinValue;
+    private static void Javi(string g)
+    {
+        if (g == zadnjaGreska && (DateTime.Now - zadnjeJavljenaGreska).TotalMinutes < 5) return;
+        zadnjaGreska = g; zadnjeJavljenaGreska = DateTime.Now;
+        var c = Console.ForegroundColor; Console.ForegroundColor = ConsoleColor.Yellow;
+        Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] [▶ ČEKER] ne mogu da pitam za zadatak: {g}");
+        Console.ForegroundColor = c;
+    }
+    private static string Skrati(string t) => t.Length > 160 ? t[..160] : t;
 
     // Javi napredak zadatka: st = "radi" | "gotovo" | "greska"
     public static async Task ZadatakJavi(Podesavanja p, long id, string st, string poruka)
