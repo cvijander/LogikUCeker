@@ -50,6 +50,7 @@ internal static class Ceker
             if (!odg.IsSuccessStatusCode) { Javi("HTTP " + (int)odg.StatusCode + " " + Skrati(telo)); return 0; }
             using var doc = JsonDocument.Parse(telo);
             if (zadnjaGreska != "") { zadnjaGreska = ""; Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] [▶ ČEKER] veza sa serverom ponovo radi."); }
+            ZadatakTip = doc.RootElement.TryGetProperty("tip", out var tp) && tp.ValueKind == JsonValueKind.String ? tp.GetString() ?? "sve" : "sve";
             return doc.RootElement.TryGetProperty("uzmi", out var u) && u.ValueKind == JsonValueKind.Number ? u.GetInt64() : 0;
         }
         catch (Exception ex) { Javi(ex.GetType().Name + ": " + ex.Message); return 0; }
@@ -65,6 +66,9 @@ internal static class Ceker
         Console.ForegroundColor = c;
     }
     private static string Skrati(string t) => t.Length > 160 ? t[..160] : t;
+
+    // „moje“ = samo MP + Jakov (bez veleprodaje), „sve“ = ceo prolaz
+    public static string ZadatakTip = "sve";
 
     // Javi napredak zadatka: st = "radi" | "gotovo" | "greska"
     public static async Task ZadatakJavi(Podesavanja p, long id, string st, string poruka)

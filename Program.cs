@@ -84,7 +84,7 @@ internal static class Program
         Kontrola.AutoPauza = P.AutoPauza;
         Kontrola.NastaviPosleSekundi = Math.Max(3, P.NastaviPosleSekundi);
         Kontrola.Pokreni();
-        Pisi("LogikUCeker verzija 11.12. 20:45 (▶ Pokreni sada; ako filter zapne – restart Logika; podrazumevano 10 min)", ConsoleColor.White);
+        Pisi("LogikUCeker verzija 11.12. 21:00 (▶ Moje / ▶ Sve sa Čekera; ako filter zapne – restart Logika)", ConsoleColor.White);
         Pisi("PAUSE = pauza/nastavak | SCROLL LOCK = prekid", ConsoleColor.Cyan);
         if (P.AutoPauza) Pisi("Ako dirneš miš/tastaturu dok radi, sam staje i nastavlja kad opet miruje " + Kontrola.NastaviPosleSekundi + " s.", ConsoleColor.Cyan);
         Pisi(P.AutoFilter ? $"Filter u Dokumentima podešavam sam: poslednjih {P.DanaUnazad} dana, Status = {P.Status}, Real. status: {string.Join(", ", P.NasiStatusi)}{(P.SaljiVeleprodaju ? ", " + string.Join(", ", P.VeleprodajaStatusi) + " (VP)" : "")}."
@@ -108,7 +108,8 @@ internal static class Program
                 try { Kontrola.CekajMirovanje(mir, zad > 0 ? "▶ Zadatak sa Čekera" : prvi ? "Prvi prolaz" : "Sledeći prolaz"); }
                 finally { Kontrola.Odbrojavanje = null; }
                 prvi = false;
-                Pisi($"=== Prolaz {DateTime.Now:HH:mm}{(zad > 0 ? " (▶ pokrenuto sa Čekera)" : "")} ===", ConsoleColor.Cyan);
+                SamoMoje = zad > 0 && Ceker.ZadatakTip == "moje";
+                Pisi($"=== Prolaz {DateTime.Now:HH:mm}{(zad > 0 ? (SamoMoje ? " (▶ sa Čekera: samo MP + Jakov)" : " (▶ pokrenuto sa Čekera)") : "")} ===", ConsoleColor.Cyan);
                 Greska = null; Uspeh = null; VpStatus.Clear(); NeverPun = false;
                 if (zad > 0) await Ceker.ZadatakJavi(P, zad, "radi", "radi od " + DateTime.Now.ToString("HH:mm"));
                 // dok traje prolaz: na 60 s javi Čekeru „⚙️ radi prolaz“ (inače bi pisalo „nije na vezi“ jer tada ne pita za zadatke)
@@ -230,7 +231,8 @@ internal static class Program
             if (!string.IsNullOrWhiteSpace(P.Status) && !Upisi(logik, filter, P.RedStatus, P.Status, "Status"))
             { Pisi("[ERROR] Ne mogu da postavim Status = " + P.Status + " – prekidam prolaz.", ConsoleColor.Red); return; }
             var redom = P.NasiStatusi.ToList();
-            bool vpSad = P.SaljiVeleprodaju && (brojProlaza - 1) % Math.Max(1, P.VeleprodajaSvakiProlaz) == 0;
+            bool vpSad = P.SaljiVeleprodaju && !SamoMoje && (brojProlaza - 1) % Math.Max(1, P.VeleprodajaSvakiProlaz) == 0;
+            if (SamoMoje) Pisi("(▶ sa Čekera: samo moje – MP i Jakov, veleprodaja preskočena)", ConsoleColor.DarkGray);
             if (vpSad) redom.AddRange(P.VeleprodajaStatusi);
             else if (P.SaljiVeleprodaju) Pisi($"(veleprodaja ovaj put preskočena – proverava se svaki {P.VeleprodajaSvakiProlaz}. prolaz)", ConsoleColor.DarkGray);
             try
@@ -833,6 +835,7 @@ internal static class Program
         return p;
     }
 
+    private static bool SamoMoje;   // ▶ „Moje“ sa Čekera: bez veleprodaje
     private static string? Greska, Uspeh;   // za "srce" na Čekeru
     private static readonly Dictionary<string, string> VpStatus = new();   // VP-307949.pdf → "Verifikovan"
     private static bool PunSpisak;          // poslednji Spisak je stigao do pravog kraja (nije prekinut ekranom/limitom)
