@@ -26,7 +26,7 @@ internal sealed class Podesavanja
     public int PrviRedY { get; set; } = 35;       // koliko piksela od vrha grida je sredina prvog reda (isto kao u AutomationRezToInter)
     public int VisinaReda { get; set; } = 18;     // razmak između redova u gridu
     public int MaksRedova { get; set; } = 60;
-    public int IntervalMinuta { get; set; } = 0;
+    public int IntervalMinuta { get; set; } = 10;   // 0 = samo jedan prolaz pa izlaz (onda ni „▶ Pokreni sada“ ne radi)
     // Ako Logik nije upaljen: program ga sam pokrene i prijavi se (isto kao ProveriSlobodneKolicine).
     // Lozinka se čuva ŠIFROVANA preko Windowsa (DPAPI) – može da je pročita samo tvoj Windows nalog na ovom računaru.
     public bool PokreniLogik { get; set; } = true;
@@ -84,7 +84,7 @@ internal static class Program
         Kontrola.AutoPauza = P.AutoPauza;
         Kontrola.NastaviPosleSekundi = Math.Max(3, P.NastaviPosleSekundi);
         Kontrola.Pokreni();
-        Pisi("LogikUCeker verzija 11.12. 20:00 (▶ Pokreni sada; dok radi prolaz javlja „⚙️ radi prolaz“)", ConsoleColor.White);
+        Pisi("LogikUCeker verzija 11.12. 20:30 (▶ Pokreni sada; radi prolaz; podrazumevano na 10 min)", ConsoleColor.White);
         Pisi("PAUSE = pauza/nastavak | SCROLL LOCK = prekid", ConsoleColor.Cyan);
         if (P.AutoPauza) Pisi("Ako dirneš miš/tastaturu dok radi, sam staje i nastavlja kad opet miruje " + Kontrola.NastaviPosleSekundi + " s.", ConsoleColor.Cyan);
         Pisi(P.AutoFilter ? $"Filter u Dokumentima podešavam sam: poslednjih {P.DanaUnazad} dana, Status = {P.Status}, Real. status: {string.Join(", ", P.NasiStatusi)}{(P.SaljiVeleprodaju ? ", " + string.Join(", ", P.VeleprodajaStatusi) + " (VP)" : "")}."
