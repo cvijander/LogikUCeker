@@ -84,7 +84,7 @@ internal static class Program
         Kontrola.AutoPauza = P.AutoPauza;
         Kontrola.NastaviPosleSekundi = Math.Max(3, P.NastaviPosleSekundi);
         Kontrola.Pokreni();
-        Pisi("LogikUCeker verzija 11.12. 07:00 (▶ Pokreni Logik sada sa Čekera)", ConsoleColor.White);
+        Pisi("LogikUCeker verzija 11.12. 07:45 (▶ Pokreni sada sa Čekera; Tip u filteru: drugi pokušaj)", ConsoleColor.White);
         Pisi("PAUSE = pauza/nastavak | SCROLL LOCK = prekid", ConsoleColor.Cyan);
         if (P.AutoPauza) Pisi("Ako dirneš miš/tastaturu dok radi, sam staje i nastavlja kad opet miruje " + Kontrola.NastaviPosleSekundi + " s.", ConsoleColor.Cyan);
         Pisi(P.AutoFilter ? $"Filter u Dokumentima podešavam sam: poslednjih {P.DanaUnazad} dana, Status = {P.Status}, Real. status: {string.Join(", ", P.NasiStatusi)}{(P.SaljiVeleprodaju ? ", " + string.Join(", ", P.VeleprodajaStatusi) + " (VP)" : "")}."
@@ -190,10 +190,17 @@ internal static class Program
             await Spisak(pid, logik, nav, viewer, null, poslatoDanas, radni, c);
         else
         {
-            var filter = Win.Deca(nav.H).FirstOrDefault(p => p.Klasa == "TValueListEditor" && p.Vidljivo);
+            // na početku isto kao između statusa: zatvori zaostalu rezervaciju/poruku, Esc, nađi filter iznova
+            var filter = SpremiFilter(pid, logik, nav) ?? Win.Deca(nav.H).FirstOrDefault(p => p.Klasa == "TValueListEditor" && p.Vidljivo);
             if (filter == null) { Pisi("[ERROR] Ne vidim filter (TValueListEditor) u Dokumentima.", ConsoleColor.Red); return; }
             if (!string.IsNullOrWhiteSpace(P.Tip) && !Upisi(logik, filter, P.RedTip, P.Tip, "Tip", "TInplaceEditList"))
-            { Pisi("[ERROR] Ne mogu da postavim Tip = " + P.Tip + " – prekidam prolaz.", ConsoleColor.Red); return; }
+            {
+                Pisi("  … probam ponovo 'Tip' (Esc, ponovo nađi filter)", ConsoleColor.Yellow);
+                Kontrola.Sleep(1000);
+                filter = SpremiFilter(pid, logik, nav) ?? filter;
+                if (!Upisi(logik, filter, P.RedTip, P.Tip, "Tip", "TInplaceEditList"))
+                { Pisi("[ERROR] Ne mogu da postavim Tip = " + P.Tip + " – prekidam prolaz.", ConsoleColor.Red); return; }
+            }
             if (P.AutoDatum)
             {
                 var od = DateTime.Today.AddDays(-Math.Max(0, P.DanaUnazad)).ToString("yyyy-MM-dd");
