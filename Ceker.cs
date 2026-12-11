@@ -35,6 +35,39 @@ internal static class Ceker
         catch { }
     }
 
+    // ▶ Pokreni sada (sa Čekera): pitaj server ima li zadatak. Vraća id zadatka ili 0. Greške = 0 (probaće opet za 20 s).
+    public static long ZadatakUzmi(Podesavanja p, string stanje)
+    {
+        try
+        {
+            var polja = new Dictionary<string, string> { ["op"] = "uzmi", ["ko"] = p.Ime, ["st"] = stanje };
+            using var zahtev = new HttpRequestMessage(HttpMethod.Post, p.Url + "?a=zadatak") { Content = new FormUrlEncodedContent(polja) };
+            zahtev.Headers.Add("X-Kljuc", p.Kljuc);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var odg = Http.Send(zahtev, cts.Token);
+            if (!odg.IsSuccessStatusCode) return 0;
+            using var citac = new StreamReader(odg.Content.ReadAsStream());
+            using var doc = JsonDocument.Parse(citac.ReadToEnd());
+            return doc.RootElement.TryGetProperty("uzmi", out var u) && u.ValueKind == JsonValueKind.Number ? u.GetInt64() : 0;
+        }
+        catch { return 0; }
+    }
+
+    // Javi napredak zadatka: st = "radi" | "gotovo" | "greska"
+    public static async Task ZadatakJavi(Podesavanja p, long id, string st, string poruka)
+    {
+        if (id <= 0) return;
+        try
+        {
+            var polja = new Dictionary<string, string> { ["op"] = "javi", ["id"] = id.ToString(), ["st"] = st, ["poruka"] = poruka, ["ko"] = p.Ime };
+            using var zahtev = new HttpRequestMessage(HttpMethod.Post, p.Url + "?a=zadatak") { Content = new FormUrlEncodedContent(polja) };
+            zahtev.Headers.Add("X-Kljuc", p.Kljuc);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var odg = await Http.SendAsync(zahtev, cts.Token);
+        }
+        catch { }
+    }
+
     public static async Task<(bool ok, string poruka)> Posalji(Podesavanja p, string putanja)
     {
         var bajtovi = await File.ReadAllBytesAsync(putanja);

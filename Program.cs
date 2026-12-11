@@ -84,7 +84,7 @@ internal static class Program
         Kontrola.AutoPauza = P.AutoPauza;
         Kontrola.NastaviPosleSekundi = Math.Max(3, P.NastaviPosleSekundi);
         Kontrola.Pokreni();
-        Pisi("LogikUCeker verzija 08.12. 16:00 (filter posle spiska: zatvori zaostalu rez., ponovo nađi filter)", ConsoleColor.White);
+        Pisi("LogikUCeker verzija 11.12. 07:00 (▶ Pokreni Logik sada sa Čekera)", ConsoleColor.White);
         Pisi("PAUSE = pauza/nastavak | SCROLL LOCK = prekid", ConsoleColor.Cyan);
         if (P.AutoPauza) Pisi("Ako dirneš miš/tastaturu dok radi, sam staje i nastavlja kad opet miruje " + Kontrola.NastaviPosleSekundi + " s.", ConsoleColor.Cyan);
         Pisi(P.AutoFilter ? $"Filter u Dokumentima podešavam sam: poslednjih {P.DanaUnazad} dana, Status = {P.Status}, Real. status: {string.Join(", ", P.NasiStatusi)}{(P.SaljiVeleprodaju ? ", " + string.Join(", ", P.VeleprodajaStatusi) + " (VP)" : "")}."
@@ -93,27 +93,36 @@ internal static class Program
         try
         {
             bool prvi = true;
+            long zad = 0;   // ▶ zadatak sa Čekera ("Pokreni Logik sada"): 0 = običan prolaz po rasporedu
             do
             {
-                CekajRadnoVreme();
+                if (zad == 0) zad = CekajRadnoVreme();
                 // prvi put kreće brzo (ti si ga upravo pokrenuo), posle čeka da računar miruje
-                Kontrola.CekajMirovanje(prvi ? Math.Min(10, P.MirovanjeSekundi) : P.MirovanjeSekundi, prvi ? "Prvi prolaz" : "Sledeći prolaz");
+                // zadatak sa sajta: i dalje čeka mirovanje (da ti ne otme miš), ali kraće
+                int mir = prvi ? Math.Min(10, P.MirovanjeSekundi) : zad > 0 ? Math.Min(P.MirovanjeSekundi, Kontrola.NastaviPosleSekundi) : P.MirovanjeSekundi;
+                Kontrola.CekajMirovanje(mir, zad > 0 ? "▶ Zadatak sa Čekera" : prvi ? "Prvi prolaz" : "Sledeći prolaz");
                 prvi = false;
-                Pisi($"=== Prolaz {DateTime.Now:HH:mm} ===", ConsoleColor.Cyan);
+                Pisi($"=== Prolaz {DateTime.Now:HH:mm}{(zad > 0 ? " (▶ pokrenuto sa Čekera)" : "")} ===", ConsoleColor.Cyan);
                 Greska = null; Uspeh = null; VpStatus.Clear(); NeverPun = false;
+                if (zad > 0) await Ceker.ZadatakJavi(P, zad, "radi", "radi od " + DateTime.Now.ToString("HH:mm"));
                 try { Kontrola.Radi(true); await Prolaz(); }
-                catch (Exception ex) when (ex is not OperationCanceledException && P.IntervalMinuta > 0)
-                { Pisi("[GREŠKA u prolazu] " + ex.Message + " — probam opet sledeći put.", ConsoleColor.Red); }
+                catch (Exception ex) when (ex is not OperationCanceledException && (P.IntervalMinuta > 0 || zad > 0))
+                { Greska ??= ex.Message; Pisi("[GREŠKA u prolazu] " + ex.Message + " — probam opet sledeći put.", ConsoleColor.Red); }
                 finally { Kontrola.Radi(false); }
+                if (zad > 0)
+                {
+                    await Ceker.ZadatakJavi(P, zad, Greska != null ? "greska" : "gotovo", (Greska ?? Uspeh ?? "gotovo") + " · " + DateTime.Now.ToString("HH:mm"));
+                    zad = 0;
+                }
                 // srce → Čeker na PDA prikaže 🟢 poslednji prolaz / sledeći
                 var sledeci = P.IntervalMinuta > 0 ? SledeciRadni(DateTime.Now.AddMinutes(P.IntervalMinuta)) : (DateTime?)null;
                 await Ceker.Srce(P, sledeci, Greska != null ? "⚠ " + Greska : (Uspeh ?? ""));
                 if (VpStatus.Count > 0) await Ceker.Statusi(P, VpStatus, NeverPun);
                 if (Stanje.Neusnimljeno) { Stanje.Sacuvaj(); if (Stanje.Neusnimljeno) Pisi("[PAŽNJA] stanje.json ne mogu da upišem (da li je otvoren u nekom programu?) – čuvam u memoriji, probam opet.", ConsoleColor.Yellow); }
                 if (P.IntervalMinuta <= 0) break;
-                Pisi($"Sledeći prolaz za {P.IntervalMinuta} min (pa kad računar miruje {P.MirovanjeSekundi} s)…", ConsoleColor.DarkGray);
+                Pisi($"Sledeći prolaz za {P.IntervalMinuta} min (pa kad računar miruje {P.MirovanjeSekundi} s)… ▶ ili odmah, ako klikneš „Pokreni Logik sada“ na Čekeru.", ConsoleColor.DarkGray);
                 Console.Title = $"Logik → Čeker · sledeći u {DateTime.Now.AddMinutes(P.IntervalMinuta):HH:mm}";
-                Kontrola.Sleep(P.IntervalMinuta * 60_000);
+                zad = CekajIliZadatak(P.IntervalMinuta * 60_000, "čeka sledeći prolaz");
             } while (true);
         }
         catch (OperationCanceledException) { Pisi("[STOP] Prekinuto (SCROLL LOCK).", ConsoleColor.Yellow); }
@@ -260,16 +269,39 @@ internal static class Program
         return t.TimeOfDay >= od && t.TimeOfDay < @do;
     }
 
-    private static void CekajRadnoVreme()
+    // Vraća id zadatka ako je za vreme čekanja stiglo „▶ Pokreni Logik sada“ sa Čekera (onda radi i van radnog vremena), inače 0.
+    private static long CekajRadnoVreme()
     {
-        if (URadnomVremenu(DateTime.Now)) return;
-        Pisi($"[VAN RADNOG VREMENA] Radim {P.RadnoVremeOd}–{P.RadnoVremeDo} (dani {string.Join(",", P.RadniDani)}; 1 = pon). Čekam… (\"RadnoVreme\": false = radi uvek)", ConsoleColor.DarkGray);
+        if (URadnomVremenu(DateTime.Now)) return 0;
+        Pisi($"[VAN RADNOG VREMENA] Radim {P.RadnoVremeOd}–{P.RadnoVremeDo} (dani {string.Join(",", P.RadniDani)}; 1 = pon). Čekam… (\"RadnoVreme\": false = radi uvek; ▶ sa Čekera radi odmah)", ConsoleColor.DarkGray);
         while (!URadnomVremenu(DateTime.Now))
         {
             Console.Title = $"Logik → Čeker · van radnog vremena (radi od {P.RadnoVremeOd})";
-            Kontrola.Sleep(30_000);
+            long z = CekajIliZadatak(30_000, "van radnog vremena");
+            if (z > 0) return z;
         }
         Pisi("[RADNO VREME] Krećem.", ConsoleColor.Cyan);
+        return 0;
+    }
+
+    // Čeka ms, a na svakih ~20 s pita Čeker ima li „▶ Pokreni sada“. Vraća id zadatka (i prekida čekanje) ili 0.
+    private static DateTime zadnjePitanje = DateTime.MinValue;
+    private static long CekajIliZadatak(int ms, string stanje)
+    {
+        var kraj = DateTime.Now.AddMilliseconds(ms);
+        while (true)
+        {
+            if (string.IsNullOrWhiteSpace(P.Kljuc)) { Kontrola.Sleep(Math.Max(0, (int)(kraj - DateTime.Now).TotalMilliseconds)); return 0; }
+            if ((DateTime.Now - zadnjePitanje).TotalSeconds >= 20)
+            {
+                zadnjePitanje = DateTime.Now;
+                long z = Ceker.ZadatakUzmi(P, stanje);
+                if (z > 0) { Pisi("[▶ ČEKER] Stigao zahtev „Pokreni Logik sada“ — krećem.", ConsoleColor.Green); try { Console.Beep(1000, 120); } catch { } return z; }
+            }
+            var ostalo = (kraj - DateTime.Now).TotalMilliseconds;
+            if (ostalo <= 0) return 0;
+            Kontrola.Sleep((int)Math.Min(ostalo, 1000));
+        }
     }
 
     private static int brojProlaza;
