@@ -84,7 +84,7 @@ internal static class Program
         Kontrola.AutoPauza = P.AutoPauza;
         Kontrola.NastaviPosleSekundi = Math.Max(3, P.NastaviPosleSekundi);
         Kontrola.Pokreni();
-        Pisi("LogikUCeker verzija 11.12. 07:45 (▶ Pokreni sada sa Čekera; Tip u filteru: drugi pokušaj)", ConsoleColor.White);
+        Pisi("LogikUCeker verzija 11.12. 08:15 (▶ Pokreni sada sa Čekera + odbrojavanje; Tip u filteru: drugi pokušaj)", ConsoleColor.White);
         Pisi("PAUSE = pauza/nastavak | SCROLL LOCK = prekid", ConsoleColor.Cyan);
         if (P.AutoPauza) Pisi("Ako dirneš miš/tastaturu dok radi, sam staje i nastavlja kad opet miruje " + Kontrola.NastaviPosleSekundi + " s.", ConsoleColor.Cyan);
         Pisi(P.AutoFilter ? $"Filter u Dokumentima podešavam sam: poslednjih {P.DanaUnazad} dana, Status = {P.Status}, Real. status: {string.Join(", ", P.NasiStatusi)}{(P.SaljiVeleprodaju ? ", " + string.Join(", ", P.VeleprodajaStatusi) + " (VP)" : "")}."
@@ -100,7 +100,13 @@ internal static class Program
                 // prvi put kreće brzo (ti si ga upravo pokrenuo), posle čeka da računar miruje
                 // zadatak sa sajta: i dalje čeka mirovanje (da ti ne otme miš), ali kraće
                 int mir = prvi ? Math.Min(10, P.MirovanjeSekundi) : zad > 0 ? Math.Min(P.MirovanjeSekundi, Kontrola.NastaviPosleSekundi) : P.MirovanjeSekundi;
-                Kontrola.CekajMirovanje(mir, zad > 0 ? "▶ Zadatak sa Čekera" : prvi ? "Prvi prolaz" : "Sledeći prolaz");
+                if (zad > 0)
+                {
+                    long zid = zad;   // odbrojavanje vidiš u Čekeru: „čekam da niko ne dira računar: 25 s“
+                    Kontrola.Odbrojavanje = ost => _ = Ceker.ZadatakJavi(P, zid, "radi", $"čekam da niko ne dira računar: još {ost} s");
+                }
+                try { Kontrola.CekajMirovanje(mir, zad > 0 ? "▶ Zadatak sa Čekera" : prvi ? "Prvi prolaz" : "Sledeći prolaz"); }
+                finally { Kontrola.Odbrojavanje = null; }
                 prvi = false;
                 Pisi($"=== Prolaz {DateTime.Now:HH:mm}{(zad > 0 ? " (▶ pokrenuto sa Čekera)" : "")} ===", ConsoleColor.Cyan);
                 Greska = null; Uspeh = null; VpStatus.Clear(); NeverPun = false;

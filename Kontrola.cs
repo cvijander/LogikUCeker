@@ -83,10 +83,13 @@ internal static class Kontrola
     public static void Radi(bool da) { _radiOd = Environment.TickCount64; _radi = da; }
 
     /// <summary>Čeka dok ne prođe <paramref name="sek"/> sekundi bez tvog miša/tastature.</summary>
+    /// <summary>Ako je postavljeno: na ~5 s javlja koliko je još sekundi do mirovanja (za Čeker, „▶ Pokreni sada“).</summary>
+    public static Action<int>? Odbrojavanje;
+
     public static void CekajMirovanje(int sek, string zasto)
     {
         if (sek <= 0) return;
-        bool javio = false; int zadnjeOdbr = -1;
+        bool javio = false; int zadnjeOdbr = -1; long zadnjeJavljeno = 0;
         while (true)
         {
             Checkpoint();
@@ -95,6 +98,11 @@ internal static class Kontrola
             int ostalo = (int)Math.Ceiling(sek - m);
             if (!javio) { Console.WriteLine($"[ČEKAM] {zasto} — krećem kad računar miruje {sek} s (dirni miš = odlaganje)."); javio = true; }
             Console.Title = $"Logik → Čeker · čekam mirovanje ({ostalo} s)";
+            if (Odbrojavanje != null && Environment.TickCount64 - zadnjeJavljeno >= 4500)
+            {
+                zadnjeJavljeno = Environment.TickCount64;
+                try { Odbrojavanje(ostalo); } catch { }
+            }
             if (ostalo <= 5 && ostalo != zadnjeOdbr) { zadnjeOdbr = ostalo; try { Console.Beep(1200, 80); } catch { } }
             Thread.Sleep(250);
         }
