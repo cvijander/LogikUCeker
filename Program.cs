@@ -84,7 +84,7 @@ internal static class Program
         Kontrola.AutoPauza = P.AutoPauza;
         Kontrola.NastaviPosleSekundi = Math.Max(3, P.NastaviPosleSekundi);
         Kontrola.Pokreni();
-        Pisi("LogikUCeker verzija 11.12. 13:50 (▶ Pokreni sada + odbrojavanje; ispisuje grešku ako ne može da pita server)", ConsoleColor.White);
+        Pisi("LogikUCeker verzija 11.12. 20:00 (▶ Pokreni sada; dok radi prolaz javlja „⚙️ radi prolaz“)", ConsoleColor.White);
         Pisi("PAUSE = pauza/nastavak | SCROLL LOCK = prekid", ConsoleColor.Cyan);
         if (P.AutoPauza) Pisi("Ako dirneš miš/tastaturu dok radi, sam staje i nastavlja kad opet miruje " + Kontrola.NastaviPosleSekundi + " s.", ConsoleColor.Cyan);
         Pisi(P.AutoFilter ? $"Filter u Dokumentima podešavam sam: poslednjih {P.DanaUnazad} dana, Status = {P.Status}, Real. status: {string.Join(", ", P.NasiStatusi)}{(P.SaljiVeleprodaju ? ", " + string.Join(", ", P.VeleprodajaStatusi) + " (VP)" : "")}."
@@ -111,10 +111,14 @@ internal static class Program
                 Pisi($"=== Prolaz {DateTime.Now:HH:mm}{(zad > 0 ? " (▶ pokrenuto sa Čekera)" : "")} ===", ConsoleColor.Cyan);
                 Greska = null; Uspeh = null; VpStatus.Clear(); NeverPun = false;
                 if (zad > 0) await Ceker.ZadatakJavi(P, zad, "radi", "radi od " + DateTime.Now.ToString("HH:mm"));
+                // dok traje prolaz: na 60 s javi Čekeru „⚙️ radi prolaz“ (inače bi pisalo „nije na vezi“ jer tada ne pita za zadatke)
+                string odKad = DateTime.Now.ToString("HH:mm");
+                _ = Ceker.Srce(P, null, "⚙️ radi prolaz od " + odKad);
+                var otkucaj = new System.Threading.Timer(_ => { _ = Ceker.Srce(P, null, "⚙️ radi prolaz od " + odKad); }, null, 60_000, 60_000);
                 try { Kontrola.Radi(true); await Prolaz(); }
                 catch (Exception ex) when (ex is not OperationCanceledException && (P.IntervalMinuta > 0 || zad > 0))
                 { Greska ??= ex.Message; Pisi("[GREŠKA u prolazu] " + ex.Message + " — probam opet sledeći put.", ConsoleColor.Red); }
-                finally { Kontrola.Radi(false); }
+                finally { Kontrola.Radi(false); otkucaj.Dispose(); }
                 if (zad > 0)
                 {
                     await Ceker.ZadatakJavi(P, zad, Greska != null ? "greska" : "gotovo", (Greska ?? Uspeh ?? "gotovo") + " · " + DateTime.Now.ToString("HH:mm"));
